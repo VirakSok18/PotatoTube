@@ -63,9 +63,7 @@ export async function GET(req: NextRequest) {
   try {
     const yt = await getInnertube();
     const searchRes = await yt.search(name, { type: "channel" });
-    const firstChannel = (
-      searchRes.channels?.[0] || null
-    ) as unknown as {
+    const rawChannels = (searchRes.channels || []) as unknown as Array<{
       id?: string;
       author?: {
         id?: string;
@@ -74,7 +72,35 @@ export async function GET(req: NextRequest) {
       };
       subscriber_count?: { text?: string };
       video_count?: { text?: string };
-    } | null;
+    }>;
+
+    const targetLower = name.toLowerCase().replace(/^@/, "").trim();
+    const targetNorm = targetLower.replace(/[^a-z0-9]/g, "");
+
+    const firstChannel =
+      // 1. Exact name or handle match
+      rawChannels.find((c) => {
+        const cName = (c.author?.name || "").toLowerCase().trim();
+        const cHandle = (c.subscriber_count?.text || "")
+          .toLowerCase()
+          .replace(/^@/, "")
+          .trim();
+        return cName === targetLower || (cHandle && cHandle === targetLower);
+      }) ||
+      // 2. Normalized match (ignoring spaces/punctuation)
+      rawChannels.find((c) => {
+        const cNorm = (c.author?.name || "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "");
+        return targetNorm.length > 0 && cNorm === targetNorm;
+      }) ||
+      // 3. StartsWith match
+      rawChannels.find((c) =>
+        (c.author?.name || "").toLowerCase().trim().startsWith(targetLower)
+      ) ||
+      // 4. Fallback to top search result
+      rawChannels[0] ||
+      null;
 
     const channelId = firstChannel?.id || firstChannel?.author?.id;
     if (!channelId) {
