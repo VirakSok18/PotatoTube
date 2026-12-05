@@ -261,7 +261,7 @@ export function MiniPlayer() {
           ? "overflow-hidden bg-black shadow-2xl"
           : `${
               miniPos ? "" : "fixed bottom-20 right-3 sm:bottom-5 sm:right-5"
-            } z-50 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-white/15 bg-[#121216]/95 shadow-[0_20px_60px_rgba(0,0,0,0.75)] backdrop-blur-2xl`
+            } z-50 max-w-[210px] overflow-hidden rounded-2xl border border-white/15 bg-[#121216]/95 shadow-[0_20px_60px_rgba(0,0,0,0.75)] backdrop-blur-2xl sm:max-w-[calc(100vw-2rem)]`
       }
     >
       {/* Left edge & Top-Left corner resize handles (expands cleanly up & left, never off-screen) */}

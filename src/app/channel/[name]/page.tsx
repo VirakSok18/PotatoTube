@@ -30,9 +30,10 @@ export default function ChannelPage() {
   const [loading, setLoading] = useState(
     !channelCache.has(channelName.toLowerCase())
   );
-  const [channelTab, setChannelTab] = useState<"videos" | "shorts" | "popular">(
-    "videos"
-  );
+  const [channelTab, setChannelTab] = useState<"videos" | "shorts">("videos");
+  const [sortBy, setSortBy] = useState<
+    "newest" | "oldest" | "popular" | "least_popular"
+  >("newest");
   const [channelQuery, setChannelQuery] = useState("");
 
   useEffect(() => {
@@ -164,14 +165,13 @@ export default function ChannelPage() {
         )}
       </section>
 
-      {/* Channel Tabs (Videos / Popular / Shorts) + In-Channel Search */}
+      {/* Channel Tabs (Videos / Shorts) + Sort Filters + In-Channel Search */}
       {profile && profile.videos.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(
               [
                 ["videos", "Videos"],
-                ["popular", "Popular"],
                 ["shorts", "Shorts"],
               ] as const
             ).map(([id, label]) => (
@@ -187,6 +187,26 @@ export default function ChannelPage() {
                 {label}
               </button>
             ))}
+
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(
+                  e.target.value as
+                    | "newest"
+                    | "oldest"
+                    | "popular"
+                    | "least_popular"
+                )
+              }
+              aria-label="Sort videos"
+              className="h-8 rounded-full border border-white/10 bg-[#141418] px-3 text-xs font-semibold text-zinc-200 outline-none focus:border-[#38bdf8]/60"
+            >
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="popular">Most Popular</option>
+              <option value="least_popular">Least Popular</option>
+            </select>
           </div>
 
           <input
@@ -214,26 +234,41 @@ export default function ChannelPage() {
         <div className="glass-card rounded-3xl p-12 text-center text-sm text-zinc-400">
           No uploads found for this channel.
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {(channelTab === "popular"
-            ? [...profile.videos].sort((a, b) => b.views - a.views)
-            : channelTab === "shorts"
+      ) : (() => {
+        const baseList =
+          channelTab === "shorts"
             ? profile.videos.filter((v) => v.isShort)
-            : profile.videos
-          )
-            .filter((v) =>
-              channelQuery.trim()
-                ? v.title
-                    .toLowerCase()
-                    .includes(channelQuery.trim().toLowerCase())
-                : true
-            )
-            .map((v) => (
+            : profile.videos.filter((v) => !v.isShort);
+        const searched = baseList.filter((v) =>
+          channelQuery.trim()
+            ? v.title.toLowerCase().includes(channelQuery.trim().toLowerCase())
+            : true
+        );
+        const sorted =
+          sortBy === "oldest"
+            ? [...searched].reverse()
+            : sortBy === "popular"
+            ? [...searched].sort((a, b) => b.views - a.views)
+            : sortBy === "least_popular"
+            ? [...searched].sort((a, b) => a.views - b.views)
+            : searched;
+
+        if (sorted.length === 0) {
+          return (
+            <div className="glass-card rounded-3xl p-10 text-center text-sm text-zinc-400">
+              No {channelTab} matched your filter.
+            </div>
+          );
+        }
+
+        return (
+          <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {sorted.map((v) => (
               <VideoCard key={v.id} video={v} />
             ))}
-        </div>
-      )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
