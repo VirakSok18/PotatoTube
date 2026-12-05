@@ -3,7 +3,16 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronUp, EyeOff, Heart, RefreshCw } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  EyeOff,
+  Heart,
+  Play,
+  RefreshCw,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { useTube } from "@/components/TubeContext";
 import { formatViews } from "@/lib/format";
 import type { VideoItem } from "@/lib/types";
@@ -63,8 +72,12 @@ function ShortsPageInner() {
   } | null>(null);
   const [metaLoading, setMetaLoading] = useState(false);
   const wheelLockRef = useRef(0);
-  const touchStartYRef = useRef<number | null>(null);
   const iframeMapRef = useRef<Map<string, HTMLIFrameElement>>(new Map());
+  const mobileIframeMapRef = useRef<Map<string, HTMLIFrameElement>>(new Map());
+  const mobileScrollRef = useRef<HTMLDivElement | null>(null);
+  const mobileSlideRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const [mobilePaused, setMobilePaused] = useState(false);
+  const [mobileMuted, setMobileMuted] = useState(true);
   const fetchingMoreRef = useRef(false);
   const initialTopicsRef = useRef(algorithmTopics.join(","));
   const initialKeywordsRef = useRef(algorithmKeywords.join(","));
@@ -234,6 +247,33 @@ function ShortsPageInner() {
       }
     });
 
+    // Also sync mobile iframes: immediately play active slide and pause others
+    mobileIframeMapRef.current.forEach((iframe, id) => {
+      const win = iframe?.contentWindow;
+      if (!win) return;
+      if (id === current.id) {
+        win.postMessage(JSON.stringify({ event: "listening", id: 4 }), "*");
+        win.postMessage(
+          JSON.stringify({
+            event: "command",
+            func: mobileMuted ? "mute" : "unMute",
+            args: [],
+          }),
+          "*"
+        );
+        win.postMessage(
+          JSON.stringify({ event: "command", func: "playVideo", args: [] }),
+          "*"
+        );
+      } else {
+        win.postMessage(
+          JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
+          "*"
+        );
+      }
+    });
+    setMobilePaused(false);
+
     // Prefetch next 2 Shorts' creator info + comments so right panel is 0ms instant too
     [shorts[index + 1], shorts[index + 2]].forEach((upcoming) => {
       if (!upcoming || shortMetaCache.has(upcoming.id)) return;
@@ -248,7 +288,30 @@ function ShortsPageInner() {
         })
         .catch(() => {});
     });
-  }, [current, index, shorts]);
+  }, [current, index, shorts, mobileMuted]);
+
+  // Observe mobile vertical scroll-snap slides to update active index as user physically swipes
+  useEffect(() => {
+    const container = mobileScrollRef.current;
+    if (!container || shorts.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+            const idx = Number((entry.target as HTMLElement).dataset.index);
+            if (Number.isFinite(idx)) {
+              setIndex(idx);
+            }
+          }
+        }
+      },
+      { root: container, threshold: 0.6 }
+    );
+
+    mobileSlideRefs.current.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [shorts.length]);
 
   useEffect(() => {
     if (!current) return;
@@ -360,150 +423,292 @@ function ShortsPageInner() {
   // Keep prev, current, and next 2 Shorts mounted simultaneously for 0ms instant switching
   const windowSlots = shorts.slice(Math.max(0, index - 1), index + 3);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartYRef.current = e.touches[0]?.clientY ?? null;
+  const toggleMobilePlayPause = (videoId: string) => {
+    const win = mobileIframeMapRef.current.get(videoId)?.contentWindow;
+    if (!win) return;
+    if (mobilePaused) {
+      win.postMessage(
+        JSON.stringify({ event: "command", func: "playVideo", args: [] }),
+        "*"
+      );
+      setMobilePaused(false);
+    } else {
+      win.postMessage(
+        JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
+        "*"
+      );
+      setMobilePaused(true);
+    }
   };
 
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartYRef.current === null) return;
-    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const deltaY = touchStartYRef.current - endY;
-    touchStartYRef.current = null;
-    if (deltaY > 45) {
-      setIndex((i) => Math.min(shorts.length - 1, i + 1));
-    } else if (deltaY < -45) {
-      setIndex((i) => Math.max(0, i - 1));
+  const toggleMobileMute = (videoId: string) => {
+    const nextMuted = !mobileMuted;
+    setMobileMuted(nextMuted);
+    const win = mobileIframeMapRef.current.get(videoId)?.contentWindow;
+    if (win) {
+      win.postMessage(
+        JSON.stringify({
+          event: "command",
+          func: nextMuted ? "mute" : "unMute",
+          args: [],
+        }),
+        "*"
+      );
+      if (!nextMuted) {
+        win.postMessage(
+          JSON.stringify({ event: "command", func: "playVideo", args: [] }),
+          "*"
+        );
+      }
+    }
+  };
+
+  const scrollToMobileSlide = (targetIdx: number) => {
+    const el = mobileSlideRefs.current.get(targetIdx);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   };
 
   return (
-    <div
-      onWheel={handleWheel}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      className="flex min-h-[82vh] flex-col items-center justify-center gap-4 md:flex-row md:gap-6"
-    >
-      {/* Big Clean 9:16 Video Player with Zero-Remount Preloaded Pool */}
-      <div className="relative aspect-[9/16] h-[76vh] max-h-[820px] w-auto overflow-hidden rounded-3xl border border-white/12 bg-black shadow-[0_24px_80px_rgba(0,0,0,0.85)] md:h-[84vh]">
-        {windowSlots.map((item) => {
-          const isActive = item.id === current.id;
+    <>
+      {/* Mobile-only Full-Bleed Physical Vertical Scroll-Snap Shorts Feed */}
+      <div
+        ref={mobileScrollRef}
+        className="fixed inset-x-0 bottom-[4.75rem] top-0 z-30 snap-y snap-mandatory overflow-y-scroll overscroll-y-contain bg-black md:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {shorts.map((item, i) => {
+          const isActive = i === index;
+          const shouldMountIframe = Math.abs(i - index) <= 2;
+          const cachedMeta = shortMetaCache.get(item.id);
+          const slideChannel =
+            (isActive ? displayChannel : cachedMeta?.channelName) ||
+            item.channelName;
+          const slideAvatar =
+            (isActive ? displayAvatar : cachedMeta?.channelAvatar) ||
+            item.channelAvatar ||
+            "";
+          const slideLiked = isLiked(item.id);
+          const slideSaved = isChannelSaved(slideChannel);
+
           return (
-            <iframe
+            <div
               key={item.id}
+              data-index={i}
               ref={(el) => {
-                if (el) iframeMapRef.current.set(item.id, el);
-                else iframeMapRef.current.delete(item.id);
+                if (el) mobileSlideRefs.current.set(i, el);
+                else mobileSlideRefs.current.delete(i);
               }}
-              onLoad={() => {
-                if (item.id === current.id) {
-                  const win = iframeMapRef.current.get(item.id)?.contentWindow;
-                  win?.postMessage(
-                    JSON.stringify({ event: "command", func: "unMute", args: [] }),
-                    "*"
-                  );
-                  win?.postMessage(
-                    JSON.stringify({ event: "command", func: "playVideo", args: [] }),
-                    "*"
-                  );
-                }
-              }}
-              src={`https://www.youtube-nocookie.com/embed/${item.id}?autoplay=0&mute=1&loop=1&playlist=${item.id}&rel=0&modestbranding=1&enablejsapi=1`}
-              title={item.title}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              className={`absolute inset-0 h-full w-full transition-opacity duration-150 ${
-                isActive
-                  ? "z-10 opacity-100"
-                  : "pointer-events-none z-0 opacity-0"
-              }`}
-            />
+              className="relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-black"
+            >
+              {/* Thumbnail backdrop while iframe initializes */}
+              <img
+                src={item.thumbnail}
+                alt={item.title}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+
+              {shouldMountIframe && (
+                <iframe
+                  ref={(el) => {
+                    if (el) mobileIframeMapRef.current.set(item.id, el);
+                    else mobileIframeMapRef.current.delete(item.id);
+                  }}
+                  onLoad={() => {
+                    const win = mobileIframeMapRef.current.get(item.id)?.contentWindow;
+                    if (!win) return;
+                    if (i === index) {
+                      win.postMessage(
+                        JSON.stringify({
+                          event: "command",
+                          func: mobileMuted ? "mute" : "unMute",
+                          args: [],
+                        }),
+                        "*"
+                      );
+                      win.postMessage(
+                        JSON.stringify({ event: "command", func: "playVideo", args: [] }),
+                        "*"
+                      );
+                    } else {
+                      win.postMessage(
+                        JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
+                        "*"
+                      );
+                    }
+                  }}
+                  src={`https://www.youtube-nocookie.com/embed/${item.id}?autoplay=${
+                    isActive ? 1 : 0
+                  }&mute=1&playsinline=1&controls=0&loop=1&playlist=${
+                    item.id
+                  }&rel=0&modestbranding=1&enablejsapi=1`}
+                  title={item.title}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                />
+              )}
+
+              {/* Transparent gesture/tap layer so touch swipes physically scroll the feed instead of being captured by iframe */}
+              <div
+                onClick={() => isActive && toggleMobilePlayPause(item.id)}
+                className="absolute inset-0 z-10 flex items-center justify-center"
+              >
+                {isActive && mobilePaused && (
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md">
+                    <Play className="ml-1 h-8 w-8 fill-current" />
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom gradient scrim for crisp overlaid text */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-44 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+
+              {/* Bottom-left overlaid Channel Name, Save pill, and Title ON the video */}
+              <div className="absolute bottom-4 left-3.5 right-16 z-20 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/channel/${encodeURIComponent(slideChannel)}`}
+                    className="truncate text-sm font-bold text-white drop-shadow"
+                  >
+                    @{slideChannel.replace(/^@/, "")}
+                  </Link>
+                  <button
+                    onClick={() =>
+                      toggleSaveChannel({
+                        name: slideChannel,
+                        url: item.channelUrl,
+                        avatar: slideAvatar || undefined,
+                      })
+                    }
+                    className={`h-6 shrink-0 rounded-full px-2.5 text-[11px] font-bold transition ${
+                      slideSaved
+                        ? "border border-white/30 bg-white/15 text-white backdrop-blur-md"
+                        : "bg-white text-black"
+                    }`}
+                  >
+                    {slideSaved ? "Saved" : "Save"}
+                  </button>
+                </div>
+                <p className="line-clamp-2 text-xs leading-snug text-zinc-100 drop-shadow">
+                  {item.title}
+                </p>
+              </div>
+
+              {/* Bottom-right overlaid vertical action rail ON the video */}
+              <div className="absolute bottom-4 right-3 z-20 flex flex-col items-center gap-3.5">
+                <Link
+                  href={`/channel/${encodeURIComponent(slideChannel)}`}
+                  className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-white/85 bg-[#141418] text-xs font-bold text-[#38bdf8] shadow-lg"
+                >
+                  {slideAvatar ? (
+                    <img
+                      src={slideAvatar}
+                      alt={slideChannel}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    slideChannel.charAt(0).toUpperCase()
+                  )}
+                </Link>
+
+                <button
+                  onClick={() => toggleMobileMute(item.id)}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white backdrop-blur-xl"
+                  title={mobileMuted ? "Unmute" : "Mute"}
+                >
+                  {mobileMuted ? (
+                    <VolumeX className="h-4 w-4" />
+                  ) : (
+                    <Volume2 className="h-4 w-4" />
+                  )}
+                </button>
+
+                <button
+                  onClick={() => toggleLike(item)}
+                  className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-xl transition ${
+                    slideLiked
+                      ? "border-rose-500/60 bg-rose-500/30 text-rose-400"
+                      : "border-white/20 bg-black/55 text-white"
+                  }`}
+                  title="Like"
+                >
+                  <Heart className={`h-4 w-4 ${slideLiked ? "fill-current" : ""}`} />
+                </button>
+
+                <button
+                  onClick={() => {
+                    hideVideo(item.id, item.title);
+                    if (i + 1 < shorts.length) {
+                      scrollToMobileSlide(i + 1);
+                    }
+                  }}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-zinc-200 backdrop-blur-xl"
+                  title="Not interested"
+                >
+                  <EyeOff className="h-4 w-4" />
+                </button>
+
+                <button
+                  onClick={() => {
+                    cachedShorts = [];
+                    cachedIndex = 0;
+                    setIndex(0);
+                    loadPage(cachedPage + 1, false);
+                  }}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-zinc-200 backdrop-blur-xl"
+                  title="Fresh Shorts"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
           );
         })}
+      </div>
 
-        {/* Mobile-only TikTok/Shorts-style right-side vertical action rail overlaid on the video */}
-        <div className="absolute bottom-16 right-3 z-20 flex flex-col items-center gap-3 md:hidden">
-          <Link
-            href={`/channel/${encodeURIComponent(displayChannel)}`}
-            className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-white/80 bg-[#141418] text-xs font-bold text-[#38bdf8] shadow-lg"
-          >
-            {displayAvatar ? (
-              <img
-                src={displayAvatar}
-                alt={displayChannel}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
+      {/* Desktop Shorts View */}
+      <div
+        onWheel={handleWheel}
+        className="hidden min-h-[82vh] items-center justify-center gap-6 md:flex"
+      >
+        {/* Big Clean 9:16 Video Player with Zero-Remount Preloaded Pool */}
+        <div className="relative aspect-[9/16] h-[84vh] max-h-[820px] w-auto overflow-hidden rounded-3xl border border-white/12 bg-black shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+          {windowSlots.map((item) => {
+            const isActive = item.id === current.id;
+            return (
+              <iframe
+                key={item.id}
+                ref={(el) => {
+                  if (el) iframeMapRef.current.set(item.id, el);
+                  else iframeMapRef.current.delete(item.id);
+                }}
+                onLoad={() => {
+                  if (item.id === current.id) {
+                    const win = iframeMapRef.current.get(item.id)?.contentWindow;
+                    win?.postMessage(
+                      JSON.stringify({ event: "command", func: "unMute", args: [] }),
+                      "*"
+                    );
+                    win?.postMessage(
+                      JSON.stringify({ event: "command", func: "playVideo", args: [] }),
+                      "*"
+                    );
+                  }
+                }}
+                src={`https://www.youtube-nocookie.com/embed/${item.id}?autoplay=0&mute=1&loop=1&playlist=${item.id}&rel=0&modestbranding=1&enablejsapi=1`}
+                title={item.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className={`absolute inset-0 h-full w-full transition-opacity duration-150 ${
+                  isActive
+                    ? "z-10 opacity-100"
+                    : "pointer-events-none z-0 opacity-0"
+                }`}
               />
-            ) : (
-              displayChannel.charAt(0).toUpperCase()
-            )}
-          </Link>
-
-          <button
-            onClick={() => toggleLike(current)}
-            className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-xl transition ${
-              liked
-                ? "border-rose-500/60 bg-rose-500/30 text-rose-400"
-                : "border-white/20 bg-black/55 text-white"
-            }`}
-            title="Like"
-          >
-            <Heart className={`h-4 w-4 ${liked ? "fill-current" : ""}`} />
-          </button>
-
-          <button
-            onClick={() => {
-              hideVideo(current.id, current.title);
-              setIndex((i) => Math.min(shorts.length - 1, i + 1));
-            }}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-zinc-200 backdrop-blur-xl"
-            title="Not interested"
-          >
-            <EyeOff className="h-4 w-4" />
-          </button>
-
-          <button
-            onClick={() => {
-              cachedShorts = [];
-              cachedIndex = 0;
-              setIndex(0);
-              loadPage(cachedPage + 1, false);
-            }}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-zinc-200 backdrop-blur-xl"
-            title="Fresh Shorts"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </button>
+            );
+          })}
         </div>
-      </div>
-
-      {/* Mobile-only compact Creator & Title bar */}
-      <div className="flex w-full max-w-sm items-center justify-between gap-3 px-2 md:hidden">
-        <div className="min-w-0">
-          <Link
-            href={`/channel/${encodeURIComponent(displayChannel)}`}
-            className="block truncate text-xs font-bold text-[#38bdf8]"
-          >
-            {displayChannel}
-          </Link>
-          <p className="truncate text-xs text-zinc-200">{current.title}</p>
-        </div>
-        <button
-          onClick={() =>
-            toggleSaveChannel({
-              name: displayChannel,
-              url: current.channelUrl,
-              avatar: displayAvatar || undefined,
-            })
-          }
-          className={`h-7 shrink-0 rounded-full px-3 text-[11px] font-bold transition ${
-            saved
-              ? "border border-[#38bdf8]/45 bg-[#38bdf8]/12 text-[#38bdf8]"
-              : "bg-[#38bdf8] text-[#0a0a0c]"
-          }`}
-        >
-          {saved ? "Saved" : "Save"}
-        </button>
-      </div>
 
       {/* Desktop Right Controls + Clean Creator Info */}
       <div className="hidden flex-col items-start gap-6 md:flex">
@@ -671,7 +876,8 @@ function ShortsPageInner() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 

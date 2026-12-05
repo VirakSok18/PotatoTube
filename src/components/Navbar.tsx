@@ -167,9 +167,15 @@ function NavbarInner() {
     }
   }
 
+  const isShorts = pathname?.startsWith("/shorts");
+
   return (
     <>
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center px-4 pt-3 sm:px-6">
+      <header
+        className={`pointer-events-none fixed inset-x-0 top-0 z-40 justify-center px-4 pt-3 sm:px-6 ${
+          isShorts ? "hidden sm:flex" : "flex"
+        }`}
+      >
         <div
           className={`pointer-events-auto flex w-full items-center justify-between gap-3 transition-[max-width,padding,background-color,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             scrolled
