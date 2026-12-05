@@ -63,6 +63,7 @@ function ShortsPageInner() {
   } | null>(null);
   const [metaLoading, setMetaLoading] = useState(false);
   const wheelLockRef = useRef(0);
+  const touchStartYRef = useRef<number | null>(null);
   const iframeMapRef = useRef<Map<string, HTMLIFrameElement>>(new Map());
   const fetchingMoreRef = useRef(false);
   const initialTopicsRef = useRef(algorithmTopics.join(","));
@@ -359,13 +360,31 @@ function ShortsPageInner() {
   // Keep prev, current, and next 2 Shorts mounted simultaneously for 0ms instant switching
   const windowSlots = shorts.slice(Math.max(0, index - 1), index + 3);
 
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartYRef.current = e.touches[0]?.clientY ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null) return;
+    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
+    const deltaY = touchStartYRef.current - endY;
+    touchStartYRef.current = null;
+    if (deltaY > 45) {
+      setIndex((i) => Math.min(shorts.length - 1, i + 1));
+    } else if (deltaY < -45) {
+      setIndex((i) => Math.max(0, i - 1));
+    }
+  };
+
   return (
     <div
       onWheel={handleWheel}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
       className="flex min-h-[82vh] flex-col items-center justify-center gap-4 md:flex-row md:gap-6"
     >
       {/* Big Clean 9:16 Video Player with Zero-Remount Preloaded Pool */}
-      <div className="relative aspect-[9/16] h-[72vh] max-h-[820px] w-auto overflow-hidden rounded-3xl border border-white/12 bg-black shadow-[0_24px_80px_rgba(0,0,0,0.85)] md:h-[84vh]">
+      <div className="relative aspect-[9/16] h-[76vh] max-h-[820px] w-auto overflow-hidden rounded-3xl border border-white/12 bg-black shadow-[0_24px_80px_rgba(0,0,0,0.85)] md:h-[84vh]">
         {windowSlots.map((item) => {
           const isActive = item.id === current.id;
           return (
@@ -400,6 +419,61 @@ function ShortsPageInner() {
             />
           );
         })}
+
+        {/* Mobile-only TikTok/Shorts-style right-side vertical action rail overlaid on the video */}
+        <div className="absolute bottom-16 right-3 z-20 flex flex-col items-center gap-3 md:hidden">
+          <Link
+            href={`/channel/${encodeURIComponent(displayChannel)}`}
+            className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border-2 border-white/80 bg-[#141418] text-xs font-bold text-[#38bdf8] shadow-lg"
+          >
+            {displayAvatar ? (
+              <img
+                src={displayAvatar}
+                alt={displayChannel}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              displayChannel.charAt(0).toUpperCase()
+            )}
+          </Link>
+
+          <button
+            onClick={() => toggleLike(current)}
+            className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-xl transition ${
+              liked
+                ? "border-rose-500/60 bg-rose-500/30 text-rose-400"
+                : "border-white/20 bg-black/55 text-white"
+            }`}
+            title="Like"
+          >
+            <Heart className={`h-4 w-4 ${liked ? "fill-current" : ""}`} />
+          </button>
+
+          <button
+            onClick={() => {
+              hideVideo(current.id, current.title);
+              setIndex((i) => Math.min(shorts.length - 1, i + 1));
+            }}
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-zinc-200 backdrop-blur-xl"
+            title="Not interested"
+          >
+            <EyeOff className="h-4 w-4" />
+          </button>
+
+          <button
+            onClick={() => {
+              cachedShorts = [];
+              cachedIndex = 0;
+              setIndex(0);
+              loadPage(cachedPage + 1, false);
+            }}
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/55 text-zinc-200 backdrop-blur-xl"
+            title="Fresh Shorts"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {/* Mobile-only compact Creator & Title bar */}
@@ -431,8 +505,8 @@ function ShortsPageInner() {
         </button>
       </div>
 
-      {/* Minimal Right Controls + Clean Creator Info */}
-      <div className="flex flex-col items-start gap-6">
+      {/* Desktop Right Controls + Clean Creator Info */}
+      <div className="hidden flex-col items-start gap-6 md:flex">
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setIndex((i) => Math.max(0, i - 1))}
