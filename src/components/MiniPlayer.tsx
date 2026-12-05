@@ -189,6 +189,7 @@ export function MiniPlayer() {
 
   const startDrag = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest("a, button")) return;
+    e.preventDefault();
     const el = e.currentTarget.parentElement;
     if (!el) return;
     setIsInteracting(true);
@@ -201,17 +202,18 @@ export function MiniPlayer() {
     };
     const onMove = (ev: PointerEvent) => {
       if (!dragRef.current) return;
+      ev.preventDefault();
       const nextX = Math.max(
-        12,
+        8,
         Math.min(
-          window.innerWidth - rect.width - 12,
+          window.innerWidth - rect.width - 8,
           dragRef.current.origX + (ev.clientX - dragRef.current.startX)
         )
       );
       const nextY = Math.max(
-        12,
+        8,
         Math.min(
-          window.innerHeight - rect.height - 12,
+          window.innerHeight - rect.height - 8,
           dragRef.current.origY + (ev.clientY - dragRef.current.startY)
         )
       );
@@ -222,9 +224,11 @@ export function MiniPlayer() {
       dragRef.current = null;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
-    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointermove", onMove, { passive: false });
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   if (!activeVideo || isShortsPage) {
@@ -264,30 +268,30 @@ export function MiniPlayer() {
             } z-50 max-w-[210px] overflow-hidden rounded-2xl border border-white/15 bg-[#121216]/95 shadow-[0_20px_60px_rgba(0,0,0,0.75)] backdrop-blur-2xl sm:max-w-[calc(100vw-2rem)]`
       }
     >
-      {/* Left edge & Top-Left corner resize handles (expands cleanly up & left, never off-screen) */}
+      {/* Left edge & Top-Left corner resize handles (desktop only so mobile drags never get hijacked) */}
       {!isWatchPage && (
         <>
           <div
             onPointerDown={startResize}
             title="Drag left edge to resize"
-            className="absolute inset-y-0 left-0 z-30 w-2.5 cursor-ew-resize hover:bg-[#38bdf8]/30"
+            className="absolute inset-y-0 left-0 z-30 hidden w-2.5 cursor-ew-resize hover:bg-[#38bdf8]/30 sm:block"
           />
           <div
             onPointerDown={startResize}
             title="Drag top-left corner to resize"
-            className="absolute left-0 top-0 z-40 h-5 w-5 cursor-nwse-resize rounded-br-lg hover:bg-[#38bdf8]/40"
+            className="absolute left-0 top-0 z-40 hidden h-5 w-5 cursor-nwse-resize rounded-br-lg hover:bg-[#38bdf8]/40 sm:block"
           />
         </>
       )}
 
-      {/* Visible top drag handle */}
+      {/* Visible top drag handle (touch-none so mobile dragging never scrolls the page) */}
       {!isWatchPage && (
         <div
           onPointerDown={startDrag}
           title="Drag bar to move mini-player"
-          className="flex cursor-grab items-center justify-center gap-1.5 border-b border-white/[0.08] bg-[#16161c] px-3 py-1.5 text-[11px] font-medium text-zinc-400 select-none active:cursor-grabbing"
+          className="flex touch-none cursor-grab items-center justify-center gap-1.5 border-b border-white/[0.08] bg-[#16161c] px-3 py-2 text-[11px] font-medium text-zinc-400 select-none active:cursor-grabbing sm:py-1.5"
         >
-          <GripHorizontal className="h-3.5 w-3.5" />
+          <GripHorizontal className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
         </div>
       )}
       <div
@@ -345,7 +349,7 @@ export function MiniPlayer() {
         <div
           onPointerDown={startDrag}
           title="Drag to move mini-player"
-          className="flex cursor-grab items-center justify-between gap-2 px-3 py-2.5 active:cursor-grabbing select-none"
+          className="flex touch-none cursor-grab items-center justify-between gap-2 px-3 py-2.5 active:cursor-grabbing select-none"
         >
           <Link
             href={`/watch/${activeVideo.id}`}
