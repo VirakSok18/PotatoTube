@@ -79,28 +79,32 @@ export default function ChannelPage() {
 
   return (
     <div className="space-y-6">
-      {/* Real Channel Banner with smooth fade into #0a0a0c */}
-      {profile?.banner && (
-        <div className="relative h-40 w-full overflow-hidden rounded-3xl border border-white/10 bg-[#16161c] sm:h-52">
+      {/* Banner or Banner Shimmer Skeleton */}
+      {loading ? (
+        <div className="shimmer h-32 w-full rounded-2xl sm:h-52 sm:rounded-3xl" />
+      ) : profile?.banner ? (
+        <div className="relative h-32 w-full overflow-hidden rounded-2xl border border-white/10 bg-[#16161c] sm:h-52 sm:rounded-3xl">
           <img
             src={profile.banner}
             alt={displayName}
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover"
           />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0a0a0c] via-[#0a0a0c]/50 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0a0a0c] via-[#0a0a0c]/50 to-transparent sm:h-24" />
         </div>
-      )}
+      ) : null}
 
-      {/* Channel Header with Overlapping Avatar */}
+      {/* Channel Header (Mobile-first responsive + Shimmer Avatar while loading) */}
       <section
-        className={`relative z-10 flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-6 ${
-          profile?.banner ? "-mt-14 px-4 sm:px-6" : ""
+        className={`relative z-10 flex flex-col gap-4 border-b border-white/[0.08] pb-6 sm:flex-row sm:items-end sm:justify-between ${
+          loading || profile?.banner ? "-mt-10 px-2 sm:-mt-14 sm:px-6" : ""
         }`}
       >
-        <div className="flex items-end gap-4">
-          <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#141418] text-2xl font-bold text-[#38bdf8] ring-4 ring-[#0a0a0c] shadow-xl">
-            {profile?.avatar ? (
+        <div className="flex items-end gap-3.5 sm:gap-4">
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#141418] text-2xl font-bold text-[#38bdf8] ring-4 ring-[#0a0a0c] shadow-xl sm:h-24 sm:w-24">
+            {loading ? (
+              <div className="shimmer h-full w-full" />
+            ) : profile?.avatar ? (
               <img
                 src={profile.avatar}
                 alt={displayName}
@@ -111,42 +115,53 @@ export default function ChannelPage() {
               displayName.charAt(0).toUpperCase()
             )}
           </div>
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-white sm:text-3xl">
-              {displayName}
-            </h1>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              {[
-                profile?.handle,
-                profile?.subscribers,
-                profile ? `${profile.videos.length} recent uploads` : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            {profile?.description && (
-              <p className="mt-2 line-clamp-2 max-w-2xl text-xs text-zinc-400">
-                {profile.description}
-              </p>
+          <div className="min-w-0 pb-1">
+            {loading ? (
+              <div className="space-y-2">
+                <div className="shimmer h-6 w-40 rounded sm:w-56" />
+                <div className="shimmer h-3.5 w-28 rounded" />
+              </div>
+            ) : (
+              <>
+                <h1 className="truncate text-xl font-bold text-white sm:text-3xl">
+                  {displayName}
+                </h1>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  {[
+                    profile?.handle,
+                    profile?.subscribers,
+                    profile ? `${profile.videos.length} recent uploads` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {profile?.description && (
+                  <p className="mt-2 line-clamp-2 max-w-2xl text-xs text-zinc-400 hidden sm:block">
+                    {profile.description}
+                  </p>
+                )}
+              </>
             )}
           </div>
         </div>
 
-        <button
-          onClick={() =>
-            toggleSaveChannel({
-              name: displayName,
-              avatar: profile?.avatar || undefined,
-            })
-          }
-          className={`h-9 rounded-full px-5 text-xs font-bold transition ${
-            saved
-              ? "border border-[#38bdf8]/45 bg-[#38bdf8]/12 text-[#38bdf8] hover:bg-[#38bdf8]/20"
-              : "bg-[#38bdf8] text-[#0a0a0c] hover:bg-[#7dd3fc]"
-          }`}
-        >
-          {saved ? "Saved" : "Save"}
-        </button>
+        {!loading && (
+          <button
+            onClick={() =>
+              toggleSaveChannel({
+                name: displayName,
+                avatar: profile?.avatar || undefined,
+              })
+            }
+            className={`h-9 w-full rounded-full px-5 text-xs font-bold transition sm:w-auto ${
+              saved
+                ? "border border-[#38bdf8]/45 bg-[#38bdf8]/12 text-[#38bdf8] hover:bg-[#38bdf8]/20"
+                : "bg-[#38bdf8] text-[#0a0a0c] hover:bg-[#7dd3fc]"
+            }`}
+          >
+            {saved ? "Saved" : "Save"}
+          </button>
+        )}
       </section>
 
       {/* Channel Tabs (Videos / Popular / Shorts) + In-Channel Search */}
@@ -189,8 +204,9 @@ export default function ChannelPage() {
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="space-y-2.5">
-              <div className="aspect-video w-full animate-pulse rounded-2xl bg-white/[0.06]" />
-              <div className="h-4 w-4/5 animate-pulse rounded bg-white/[0.06]" />
+              <div className="shimmer aspect-video w-full rounded-2xl" />
+              <div className="shimmer h-4 w-4/5 rounded" />
+              <div className="shimmer h-3 w-1/2 rounded" />
             </div>
           ))}
         </div>

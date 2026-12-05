@@ -528,7 +528,9 @@ export default function WatchPage() {
                     className="group flex min-w-0 items-center gap-3"
                   >
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#38bdf8]/15 text-sm font-bold text-[#38bdf8]">
-                      {channelAvatar && !avatarBroken ? (
+                      {commentsLoading && !channelAvatar ? (
+                        <div className="shimmer h-full w-full" />
+                      ) : channelAvatar && !avatarBroken ? (
                         <img
                           src={channelAvatar}
                           alt={effectiveChannelName}

@@ -269,10 +269,11 @@ function SavedPageInner() {
               {feedLoading ? (
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                   {Array.from({ length: 8 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="aspect-video w-full animate-pulse rounded-2xl bg-white/[0.06]"
-                    />
+                    <div key={i} className="space-y-2.5">
+                      <div className="shimmer aspect-video w-full rounded-2xl" />
+                      <div className="shimmer h-4 w-4/5 rounded" />
+                      <div className="shimmer h-3 w-1/2 rounded" />
+                    </div>
                   ))}
                 </div>
               ) : (
