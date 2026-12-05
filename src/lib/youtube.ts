@@ -82,7 +82,7 @@ export async function searchChannels(query: string): Promise<ChannelSearchItem[]
   if (!q) return [];
   try {
     const yt = await getInnertube();
-    const res = await yt.search(q);
+    const res = await yt.search(q, { type: "channel" });
     const rawChannels = (res.channels || []) as unknown as Array<{
       author?: {
         name?: string;
@@ -92,9 +92,11 @@ export async function searchChannels(query: string): Promise<ChannelSearchItem[]
     }>;
 
     const out: ChannelSearchItem[] = [];
+    const seen = new Set<string>();
     for (const c of rawChannels) {
       const name = c.author?.name || "";
-      if (!name) continue;
+      if (!name || seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
       const rawUrl = c.author?.thumbnails?.[0]?.url || "";
       const avatar = rawUrl.startsWith("//") ? `https:${rawUrl}` : rawUrl;
       out.push({
@@ -102,7 +104,7 @@ export async function searchChannels(query: string): Promise<ChannelSearchItem[]
         handle: c.subscriber_count?.text || "",
         avatar,
       });
-      if (out.length >= 4) break;
+      if (out.length >= 6) break;
     }
     return out;
   } catch {
@@ -240,16 +242,16 @@ const KIDS_BLOCK_RE =
   /\b(nursery|rhymes?|cocomelon|baby|kids|toddler|abc\s*song|finger\s*family|jolly|peppa|blippi|pinkfong|lullaby|bedtime|preschool|kindergarten)\b/i;
 
 const SHORTS_DISCOVERY_POOL = [
-  "valorant shorts",
-  "gaming funny moments shorts",
-  "pc tech setup shorts",
-  "sidemen shorts",
-  "f1 ufc sports shorts",
-  "anime edit shorts",
+  "trending viral shorts",
+  "funny comedy shorts",
+  "tech gadgets shorts",
+  "food cooking shorts",
+  "sports highlights shorts",
   "science cool facts shorts",
   "movie scenes shorts",
   "music live clip shorts",
-  "standup comedy shorts",
+  "travel nature shorts",
+  "gaming highlights shorts",
 ];
 
 export async function getShortsFeed(
