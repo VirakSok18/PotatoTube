@@ -35,6 +35,7 @@ function SavedPageInner() {
   const [tab, setTab] = useState<SavedTab>(urlTab || "channels");
   const [historyQuery, setHistoryQuery] = useState("");
   const [subFeed, setSubFeed] = useState<VideoItem[]>([]);
+  const [channelAvatars, setChannelAvatars] = useState<Record<string, string>>({});
   const [feedLoading, setFeedLoading] = useState(false);
 
   useEffect(() => {
@@ -58,15 +59,26 @@ function SavedPageInner() {
     let cancelled = false;
     setFeedLoading(true);
     Promise.all(
-      savedChannels.slice(0, 6).map((ch) =>
+      savedChannels.map((ch, idx) =>
         fetch(`/api/channel?name=${encodeURIComponent(ch.name)}`)
           .then((r) => r.json())
-          .then((d) => (d?.channel?.videos || []) as VideoItem[])
-          .catch(() => [] as VideoItem[])
+          .then((d) => ({
+            name: ch.name,
+            avatar: (d?.channel?.avatar || "") as string,
+            videos: idx < 6 ? ((d?.channel?.videos || []) as VideoItem[]) : [],
+          }))
+          .catch(() => ({ name: ch.name, avatar: "", videos: [] as VideoItem[] }))
       )
     )
-      .then((batches) => {
+      .then((results) => {
         if (cancelled) return;
+        const avatarMap: Record<string, string> = {};
+        for (const r of results) {
+          if (r.avatar) avatarMap[r.name] = r.avatar;
+        }
+        setChannelAvatars((prev) => ({ ...prev, ...avatarMap }));
+
+        const batches = results.map((r) => r.videos).filter((b) => b.length > 0);
         // Interleave newest uploads across all your saved channels
         const merged: VideoItem[] = [];
         const seen = new Set<string>();
@@ -217,7 +229,9 @@ function SavedPageInner() {
         ) : (
           <div className="space-y-8">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {savedChannels.map((ch) => (
+              {savedChannels.map((ch) => {
+                const avatarUrl = ch.avatar || channelAvatars[ch.name];
+                return (
                 <div
                   key={ch.name}
                   className="glass-card flex items-center justify-between gap-3 rounded-2xl p-4"
@@ -227,13 +241,15 @@ function SavedPageInner() {
                     className="flex min-w-0 items-center gap-3"
                   >
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#38bdf8]/15 text-sm font-bold text-[#38bdf8]">
-                      {ch.avatar ? (
+                      {avatarUrl ? (
                         <img
-                          src={ch.avatar}
+                          src={avatarUrl}
                           alt={ch.name}
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover"
                         />
+                      ) : feedLoading ? (
+                        <div className="shimmer h-full w-full rounded-full" />
                       ) : (
                         ch.name.charAt(0).toUpperCase()
                       )}
@@ -258,7 +274,8 @@ function SavedPageInner() {
                     Saved
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Latest from your Saved Channels */}
